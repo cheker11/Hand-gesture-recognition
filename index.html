@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Gesture Control</title>
+  <style>
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      width: 100%;
+      max-width: 480px;
+      border-radius: 12px;
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 1.5em;
+      color: yellow;
+    }
+    video { display: none; } /* приховали відео */
+  </style>
+</head>
+<body>
+  <h2>Gesture Control 🤚</h2>
+  <video id="video" autoplay playsinline></video>
+  <canvas id="output"></canvas>
+  <div id="status">Очікування...</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+  <script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("output");
+    const ctx = canvas.getContext("2d");
+    const statusDiv = document.getElementById("status");
+
+    function resizeCanvas() {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.7
+    });
+
+    hands.onResults(onResults);
+
+    function getGesture(landmarks) {
+      const tips = [4, 8, 12, 16, 20];
+      const bases = [2, 6, 10, 14, 18];
+      let fingers = [];
+      for (let i = 1; i < tips.length; i++) {
+        fingers.push(landmarks[tips[i]].y < landmarks[bases[i]].y);
+      }
+      const thumbUp = landmarks[4].x < landmarks[3].x;
+      const openPalm = fingers.every(f => f) && thumbUp;
+      const fist = fingers.every(f => !f) && !thumbUp;
+      const victory = fingers[0] && fingers[1] && !fingers[2] && !fingers[3];
+      const like = thumbUp && !fist;
+
+      if (openPalm) return "open";
+      if (fist) return "fist";
+      if (victory) return "victory";
+      if (like) return "like";
+      return "unknown";
+    }
+
+    function triggerAction(gesture) {
+      switch (gesture) {
+        case "open":
+          statusDiv.textContent = "✋ Відкрита долоня → Старт!";
+          document.body.style.background = "#003366";
+          break;
+        case "fist":
+          statusDiv.textContent = "👊 Кулак → Пауза";
+          document.body.style.background = "#660000";
+          break;
+        case "victory":
+          statusDiv.textContent = "✌ Перемога → Далі";
+          document.body.style.background = "#004400";
+          break;
+        case "like":
+          statusDiv.textContent = "👍 Лайк → Підтвердження";
+          document.body.style.background = "#444400";
+          break;
+        default:
+          statusDiv.textContent = "🤔 Невідомо...";
+      }
+    }
+
+    function onResults(results) {
+  resizeCanvas();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Дзеркальне відео
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.drawImage(results.image, -canvas.width, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  // Дзеркальні координати для landmarks
+  if (results.multiHandLandmarks?.length) {
+    for (const landmarks of results.multiHandLandmarks) {
+      const mirroredLandmarks = landmarks.map(p => ({...p, x: 1 - p.x}));
+
+      drawConnectors(ctx, mirroredLandmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
+      drawLandmarks(ctx, mirroredLandmarks, {color: '#FF0000', lineWidth: 1});
+
+      const gesture = getGesture(mirroredLandmarks);
+      triggerAction(gesture);
+    }
+  }
+}
+
+
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await hands.send({image: video});
+      },
+      width: 480,
+      height: 360
+    });
+    camera.start();
+  </script>
+</body>
+</html>
